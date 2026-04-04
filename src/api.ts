@@ -5,15 +5,15 @@
 
 export interface TrustScore {
   score: number;          // 0-100 composite score
-  tier: string;           // "unranked" | "bronze" | "silver" | "gold"
+  tier: string;           // "unverified" | "bronze" | "silver" | "gold" | "platinum"
   badges: string[];       // ["verified", "trusted", "active", ...]
   sources: string[];      // ["said", "fairscale"]
-  identity: number;       // 0-10
-  activity: number;       // 0-10
-  economic: number;       // 0-10
-  ecosystem: number;      // 0-10
-  longevity: number;      // 0-10
-  fairscale: number;      // 0-10
+  identity: number;       // 0-25 pts (SAID layer)
+  activity: number;       // 0-18 pts (SAID layer)
+  economic: number;       // 0-14 pts (SAID layer) + 0-12 pts (FairScale layer)
+  ecosystem: number;      // 0-8 pts (SAID layer)
+  longevity: number;      // 0-5 pts (SAID layer)
+  fairscale: number;      // 0-30 pts (FairScale layer total)
   computedAt: string;     // ISO timestamp
 }
 
@@ -75,13 +75,13 @@ export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null>
 /**
  * Calculate spending limit based on SAID trust score
  * 
- * Uses the 6-component trustScore for granular limits:
- * - No SAID identity: $1 limit (Anonymous)
- * - Unverified: $10 limit
- * - Bronze tier (score 30-49): $50 limit
- * - Silver tier (score 50-69): $100 limit
- * - Gold tier (score 70-84): $500 limit
- * - Gold+ tier (score 85+): $1000 limit
+ * Tier system (from SAID spec):
+ * - Anonymous: $1 limit
+ * - Unverified (0-19): $10 limit
+ * - Bronze (20-39): $50 limit
+ * - Silver (40-59): $100 limit
+ * - Gold (60-79): $500 limit
+ * - Platinum (80-100): $1000 limit
  */
 export function calculateSpendingLimit(agent: SAIDAgent | null): number {
   if (!agent || !agent.registered) {
@@ -96,11 +96,11 @@ export function calculateSpendingLimit(agent: SAIDAgent | null): number {
   if (agent.trustScore) {
     const ts = agent.trustScore;
     
-    if (ts.score >= 85) return 1000;
-    if (ts.score >= 70) return 500;
-    if (ts.score >= 50) return 100;
-    if (ts.score >= 30) return 50;
-    return 25;
+    if (ts.score >= 80) return 1000;  // Platinum
+    if (ts.score >= 60) return 500;   // Gold
+    if (ts.score >= 40) return 100;   // Silver
+    if (ts.score >= 20) return 50;    // Bronze
+    return 10;                        // Unverified tier
   }
   
   // Fallback to legacy reputation
@@ -122,6 +122,8 @@ export function getTierName(agent: SAIDAgent | null): string {
     const tier = agent.trustScore.tier;
     const badges = agent.trustScore.badges || [];
     
+    // Use tier from API directly
+    if (tier === "platinum") return "Platinum";
     if (tier === "gold") return badges.includes("trusted") ? "Gold (Trusted)" : "Gold";
     if (tier === "silver") return "Silver";
     if (tier === "bronze") return "Bronze";

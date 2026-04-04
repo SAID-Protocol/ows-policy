@@ -58,24 +58,32 @@ Any check fails → Signing denied with reason
 
 ### 2. Trust Score Components
 
-SAID computes a composite trust score (0-100) from 6 components:
+SAID computes a composite trust score (0-100) from two layers:
 
-| Component | Weight | Description |
+**Layer 1: SAID Engine (70% / 70 pts max)**
+| Component | Points | Weight | Description |
+|-----------|--------|--------|-------------|
+| `identity` | 25 pts | 35.7% | Verification + profile completeness |
+| `activity` | 18 pts | 25.7% | Feedback count + interactions |
+| `economic` | 14 pts | 20% | Reputation score + passport NFT |
+| `ecosystem` | 8 pts | 11.4% | Endpoints (MCP/A2A) + skills |
+| `longevity` | 5 pts | 7.1% | Account age |
+
+**Layer 2: FairScale Enrichment (30% / 30 pts max)**
+| Component | Points | Description |
 |-----------|--------|-------------|
-| `identity` | 30% | Verification + profile completeness |
-| `activity` | 20% | Feedback count + interactions |
-| `economic` | 20% | Reputation score + passport NFT |
-| `ecosystem` | 15% | Endpoints (MCP/A2A) + skills |
-| `longevity` | 10% | Account age |
-| `fairscale` | 5% | External reputation integration |
+| `economic` | 12 pts | On-chain wallet behavior |
+| `behavioral` | 10 pts | Transaction patterns |
+| `cross_validation` | 8 pts | External reputation signals |
 
 **Tiers:**
-- 🥉 **Bronze** (30-49): $50 limit
-- 🥈 **Silver** (50-69): $100 limit
-- 🥇 **Gold** (70-84): $500 limit
-- 👑 **Gold+** (85+): $1000 limit
+- ⚪ **Unverified** (0-19): $10 limit
+- 🥉 **Bronze** (20-39): $50 limit
+- 🥈 **Silver** (40-59): $100 limit
+- 🥇 **Gold** (60-79): $500 limit
+- 💜 **Platinum** (80-100): $1000 limit
 
-**Badges:** `verified`, `trusted`, `active`, `passport`, `l2_verified`
+**Badges:** `verified`, `trusted`, `active`, `passport`, `l2_verified`, `lst_staker`, `no_dumps`
 
 ### 3. Policy Configuration
 
@@ -206,6 +214,8 @@ The `/api/verify/{wallet}` endpoint returns:
   "reputation": { "score": 0, "feedbackCount": 0, "trustTier": "medium" }
 }
 ```
+
+**Note:** The `trustScore` breakdown shows points from the SAID Engine (70% of total). When FairScale enrichment is active, `fairscale` will contain 0-30 additional points.
 
 ---
 

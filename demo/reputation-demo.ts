@@ -36,18 +36,19 @@ async function main() {
   }
   console.log("");
 
-  // Test 2: Anonymous wallet
+  // Test 2: Anonymous wallet under limit
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 2: Transaction from ANONYMOUS wallet");
+  console.log("Test 2: Anonymous wallet UNDER LIMIT");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
   const result2 = await policy.evaluate({
     signerAddress: "11111111111111111111111111111111",
-    amountUSD: 10,
+    amountUSD: 0.5,
   });
 
   console.log(`🔍 Checking wallet: 11111111111111111111111111111111`);
+  console.log(`   Transaction amount: $0.50`);
   
   if (result2.allowed) {
     console.log("✅ TRANSACTION ALLOWED");
