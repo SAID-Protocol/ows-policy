@@ -3,7 +3,7 @@ import { SAIDPolicy } from "../src/policy";
 async function main() {
   console.log("╔════════════════════════════════════════════════════════════╗");
   console.log("║  SAID Protocol × OWS: Identity-Gated Signing Demo        ║");
-  console.log("║  Industry-aligned limits (Coinbase, x402, Chimoney)       ║");
+  console.log("║  Hitting LIVE API — all data is real, on-chain            ║");
   console.log("╚════════════════════════════════════════════════════════════╝");
   console.log("");
 
@@ -12,129 +12,122 @@ async function main() {
     useDynamicLimits: true,
   });
 
-  // Test 1: Verified agent (Kai - Bronze tier, score 39)
+  const strictPolicy = new SAIDPolicy({
+    requireVerified: true,
+    useDynamicLimits: true,
+    blockAnonymous: true,
+  });
+
+  const KAI = "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q";
+  const ANON = "11111111111111111111111111111111";
+
+  // ── Test 1: Verified agent, $25 transaction ───────────────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 1: VERIFIED agent (Bronze tier)");
+  console.log("Test 1: Verified agent → $25 transaction");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
-  const result1 = await policy.evaluate({
-    signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-    amountUSD: 25,
-  });
-
-  console.log(`🔍 Wallet: 4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q`);
-  console.log(`   Amount: $25`);
-  
-  if (result1.allowed) {
-    console.log("✅ ALLOWED");
-    console.log(`   Tier: ${result1.metadata?.agentTier}`);
-    console.log(`   Per-Tx: $${result1.metadata?.perTxLimit} | Daily: $${result1.metadata?.dailyCap}`);
-    console.log(`   Remaining today: $${result1.metadata?.dailyRemaining}`);
+  const r1 = await policy.evaluate({ signerAddress: KAI, amountUSD: 25 });
+  console.log(`  🔍 Wallet: ${KAI}`);
+  console.log(`  💰 Amount: $25`);
+  if (r1.allowed) {
+    console.log("  ✅ ALLOWED");
+    console.log(`     Tier: ${r1.metadata?.agentTier}`);
+    console.log(`     Per-tx limit: $${r1.metadata?.spendingLimit}`);
+    console.log(`     Trust score: ${r1.metadata?.trustScore ?? "N/A"}/100`);
+    console.log(`     Verified: ${r1.metadata?.isVerified}`);
   } else {
-    console.log(`❌ DENIED: ${result1.reason}`);
+    console.log(`  ❌ DENIED — ${r1.reason}`);
   }
   console.log("");
 
-  // Test 2: Anonymous wallet under limit
+  // ── Test 2: Anonymous wallet, $0.25 (under limit) ─────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 2: ANONYMOUS under limit ($0.25)");
+  console.log("Test 2: Anonymous wallet → $0.25 (under $0.50 limit)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
-  const result2 = await policy.evaluate({
-    signerAddress: "11111111111111111111111111111111",
-    amountUSD: 0.25,
-  });
-
-  console.log(`🔍 Wallet: 11111111111111111111111111111111`);
-  console.log(`   Amount: $0.25`);
-  
-  if (result2.allowed) {
-    console.log("✅ ALLOWED");
-    console.log(`   Tier: ${result2.metadata?.agentTier}`);
-    console.log(`   Per-Tx: $${result2.metadata?.perTxLimit} | Daily: $${result2.metadata?.dailyCap}`);
+  const r2 = await policy.evaluate({ signerAddress: ANON, amountUSD: 0.25 });
+  console.log(`  🔍 Wallet: ${ANON}`);
+  console.log(`  💰 Amount: $0.25`);
+  if (r2.allowed) {
+    console.log("  ✅ ALLOWED");
+    console.log(`     Tier: ${r2.metadata?.agentTier}`);
+    console.log(`     Per-tx limit: $${r2.metadata?.spendingLimit}`);
   } else {
-    console.log(`❌ DENIED: ${result2.reason}`);
+    console.log(`  ❌ DENIED — ${r2.reason}`);
   }
   console.log("");
 
-  // Test 3: Anonymous wallet exceeding per-tx limit
+  // ── Test 3: Anonymous wallet, $5 (over limit) ─────────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 3: ANONYMOUS exceeds per-tx limit ($2.00)");
+  console.log("Test 3: Anonymous wallet → $5 (over $0.50 limit)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
-  const result3 = await policy.evaluate({
-    signerAddress: "11111111111111111111111111111112",
-    amountUSD: 2.00,
-  });
-
-  console.log(`🔍 Wallet: 11111111111111111111111111111112`);
-  console.log(`   Amount: $2.00 (limit: $0.50)`);
-  
-  if (result3.allowed) {
-    console.log("✅ ALLOWED");
-    console.log(`   Tier: ${result3.metadata?.agentTier}`);
+  const r3 = await policy.evaluate({ signerAddress: ANON, amountUSD: 5 });
+  console.log(`  🔍 Wallet: ${ANON}`);
+  console.log(`  💰 Amount: $5`);
+  if (r3.allowed) {
+    console.log("  ✅ ALLOWED");
   } else {
-    console.log(`❌ DENIED: ${result3.reason}`);
+    console.log(`  ❌ DENIED — ${r3.reason}`);
+    console.log(`     Per-tx limit: $${r3.metadata?.spendingLimit}`);
   }
   console.log("");
 
-  // Test 4: Verified agent exceeding per-tx limit
+  // ── Test 4: Anonymous wallet, strict policy ────────────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 4: VERIFIED exceeds per-tx limit ($500)");
+  console.log("Test 4: Anonymous wallet → strict policy (block anonymous)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
-  const result4 = await policy.evaluate({
-    signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-    amountUSD: 500,
-  });
-
-  console.log(`🔍 Wallet: 4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q`);
-  console.log(`   Amount: $500 (Bronze limit: $50/tx)`);
-  
-  if (result4.allowed) {
-    console.log("✅ ALLOWED");
-    console.log(`   Tier: ${result4.metadata?.agentTier}`);
+  const r4 = await strictPolicy.evaluate({ signerAddress: ANON, amountUSD: 0.10 });
+  console.log(`  🔍 Wallet: ${ANON}`);
+  console.log(`  💰 Amount: $0.10`);
+  if (r4.allowed) {
+    console.log("  ✅ ALLOWED");
   } else {
-    console.log(`❌ DENIED: ${result4.reason}`);
-    console.log(`   Tier: ${result4.metadata?.agentTier} | Per-Tx: $${result4.metadata?.perTxLimit}`);
+    console.log(`  ❌ DENIED — ${r4.reason}`);
   }
   console.log("");
 
-  // Test 5: Daily cap simulation
+  // ── Test 5: Verified agent, over per-tx limit ─────────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Test 5: DAILY CAP enforcement (simulate spending)");
+  console.log("Test 5: Verified agent → $100 (over per-tx limit for tier)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log("");
 
-  // Simulate some spending
-  policy.recordSpend("4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q", 200);
-  console.log(`📊 Recorded $200 spend for Kai (Bronze daily cap: $250)`);
-
-  const result5 = await policy.evaluate({
-    signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-    amountUSD: 75,
-  });
-
-  console.log(`🔍 Attempting $75 more...`);
-  
-  if (result5.allowed) {
-    console.log("✅ ALLOWED");
-    console.log(`   Remaining: $${result5.metadata?.dailyRemaining}`);
+  const r5 = await policy.evaluate({ signerAddress: KAI, amountUSD: 100 });
+  console.log(`  🔍 Wallet: ${KAI}`);
+  console.log(`  💰 Amount: $100`);
+  if (r5.allowed) {
+    console.log("  ✅ ALLOWED");
+    console.log(`     Tier: ${r5.metadata?.agentTier}`);
+    console.log(`     Per-tx limit: $${r5.metadata?.spendingLimit}`);
   } else {
-    console.log(`❌ DENIED: ${result5.reason}`);
+    console.log(`  ❌ DENIED — ${r5.reason}`);
+    console.log(`     Tier: ${r5.metadata?.agentTier}`);
+    console.log(`     Per-tx limit: $${r5.metadata?.spendingLimit}`);
   }
   console.log("");
 
+  // ── Summary ──────────────────────────────────────────
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-  console.log("Demo Complete — Industry-aligned limits protect against:");
-  console.log("  • Single catastrophic transfers (per-tx caps)");
-  console.log("  • Slow drains via many small txs (daily caps)");
-  console.log("  • Reference: Lobstar Wilde incident ($450K lost, Feb 2026)");
+  console.log("  Spending Tiers (research-backed defaults)");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+  console.log("");
+  console.log("  Tier          │ Per-tx  │ Daily   │ Requirements");
+  console.log("  ──────────────┼─────────┼─────────┼──────────────────────────");
+  console.log("  Anonymous     │ $0.50   │ $5      │ No SAID identity");
+  console.log("  Registered    │ $5      │ $25     │ Registered, not verified");
+  console.log("  Verified      │ $50     │ $250    │ Verified, score <50");
+  console.log("  Trusted       │ $250    │ $1,000  │ Verified, score 50-79");
+  console.log("  Elite         │ $1,000  │ $5,000  │ Verified, score 80+");
+  console.log("");
+  console.log("  Ref: Coinbase AgentKit defaults $50/tx, $1,000/day");
+  console.log("  All data from LIVE SAID API (api.saidprotocol.com)");
+  console.log("");
 }
 
 main().catch(console.error);
