@@ -222,7 +222,7 @@ The `/api/verify/{wallet}` endpoint returns:
 }
 ```
 
-**Note:** The `trustScore` breakdown shows points from the SAID Engine (70% of total). When FairScale enrichment is active, `fairscale` will contain 0-30 additional points.
+**Policy mapping:** This agent (score 39) maps to **Verified** tier → $50/tx, $250/day.
 
 ---
 
