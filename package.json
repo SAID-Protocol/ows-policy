@@ -1,0 +1,35 @@
+{
+  "name": "said-ows-policy",
+  "version": "1.0.0",
+  "description": "SAID Protocol identity-gated signing for Open Wallet Standard",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "said-policy": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "demo": "ts-node demo/reputation-demo.ts",
+    "test": "ts-node demo/reputation-demo.ts"
+  },
+  "keywords": [
+    "ows",
+    "open-wallet-standard",
+    "said-protocol",
+    "agent-identity",
+    "reputation",
+    "policy",
+    "solana"
+  ],
+  "author": "SAID Protocol",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SAID-Protocol/ows-policy"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.0"
+  }
+}
