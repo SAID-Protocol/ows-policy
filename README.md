@@ -25,7 +25,7 @@ But a wallet without identity is a liability:
 - ✅ 2,591 verified agents (97.7%)
 - ✅ 6-component composite trust scores
 - ✅ Tier system: Anonymous → Registered → Verified → Trusted → Elite
-- ✅ Live API at \`api.saidprotocol.com\`
+- ✅ Live API at `api.saidprotocol.com`
 
 **This plugin** brings SAID into the OWS policy engine:
 - Wallets can **require SAID identity** before signing
@@ -41,7 +41,7 @@ But a wallet without identity is a liability:
 
 Before signing any transaction, the SAID policy checks:
 
-\`\`\`
+```
 Agent requests a transaction
   ↓
 OWS policy engine runs pre-sign checks
@@ -54,7 +54,7 @@ SAID plugin verifies via API:
   ↓
 All checks pass → OWS signs the transaction
 Any check fails → Signing denied with reason
-\`\`\`
+```
 
 ### 2. Trust Score Components
 
@@ -62,12 +62,12 @@ SAID computes a composite trust score (0-100) from 6 components:
 
 | Component | Weight | Description |
 |-----------|--------|-------------|
-| \`identity\` | 30% | Verification + profile completeness |
-| \`activity\` | 20% | Feedback count + interactions |
-| \`economic\` | 20% | Reputation score + passport NFT |
-| \`ecosystem\` | 15% | Endpoints (MCP/A2A) + skills |
-| \`longevity\` | 10% | Account age |
-| \`fairscale\` | 5% | External reputation integration |
+| `identity` | 30% | Verification + profile completeness |
+| `activity` | 20% | Feedback count + interactions |
+| `economic` | 20% | Reputation score + passport NFT |
+| `ecosystem` | 15% | Endpoints (MCP/A2A) + skills |
+| `longevity` | 10% | Account age |
+| `fairscale` | 5% | External reputation integration |
 
 **Spending Tiers (research-backed defaults):**
 
@@ -83,7 +83,7 @@ Our Verified tier ($50/tx) matches [Coinbase AgentKit’s default per-transactio
 
 ### 3. Policy Configuration
 
-\`\`\`typescript
+```typescript
 import { SAIDPolicy } from "said-ows-policy";
 
 // Strict: Verified + high trust score
@@ -99,15 +99,15 @@ const relaxed = new SAIDPolicy({
   requireVerified: false,
   useDynamicLimits: true,
 });
-\`\`\`
+```
 
 ---
 
 ## Installation
 
-\`\`\`bash
+```bash
 npm install said-ows-policy
-\`\`\`
+```
 
 ---
 
@@ -115,7 +115,7 @@ npm install said-ows-policy
 
 ### Basic Example
 
-\`\`\`typescript
+```typescript
 import { SAIDPolicy } from "said-ows-policy";
 
 const policy = new SAIDPolicy({
@@ -137,7 +137,7 @@ if (result.allowed) {
 } else {
   console.log("❌ Denied:", result.reason);
 }
-\`\`\`
+```
 
 ---
 
@@ -145,7 +145,7 @@ if (result.allowed) {
 
 For integration with OWS’s custom executable policy slot:
 
-\`\`\`bash
+```bash
 # Install dependencies
 npm install
 
@@ -154,10 +154,10 @@ npm run build
 
 # Run CLI (reads JSON from stdin, outputs JSON to stdout)
 echo '{"signerAddress":"4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q","amountUSD":50}' | node dist/cli.js
-\`\`\`
+```
 
 **Output format:**
-\`\`\`json
+```json
 {
   "allowed": true,
   "metadata": {
@@ -167,7 +167,7 @@ echo '{"signerAddress":"4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q","amountUSD
     "isVerified": true
   }
 }
-\`\`\`
+```
 
 This CLI format is exactly what OWS expects for external policy executables.
 
@@ -177,18 +177,18 @@ This CLI format is exactly what OWS expects for external policy executables.
 
 Run the included demo to see SAID policy in action:
 
-\`\`\`bash
+```bash
 npm install
 npm run demo
-\`\`\`
+```
 
 ---
 
 ## API Response Format
 
-The \`/api/verify/{wallet}\` endpoint returns:
+The `/api/verify/{wallet}` endpoint returns:
 
-\`\`\`json
+```json
 {
   "registered": true,
   "verified": true,
@@ -206,10 +206,10 @@ The \`/api/verify/{wallet}\` endpoint returns:
     "fairscale": 0,
     "computedAt": "2026-04-04T01:52:30.657Z"
   },
-  "identity": { "name": "Kai", "twitter": "kaiclawd", ... },
+  "identity": { "name": "Kai", "twitter": "kaiclawd" },
   "reputation": { "score": 0, "feedbackCount": 0, "trustTier": "medium" }
 }
-\`\`\`
+```
 
 ---
 
@@ -218,13 +218,13 @@ The \`/api/verify/{wallet}\` endpoint returns:
 This module is designed to slot into OWS’s **custom executable policy mechanism**:
 
 1. OWS supports custom policy executables that read JSON from stdin and output JSON to stdout
-2. Our CLI wrapper (\`cli.ts\`) implements this interface
+2. Our CLI wrapper (`cli.ts`) implements this interface
 3. OWS calls the executable before each transaction
 4. The executable queries SAID’s API and returns allow/deny decision
 
 **Architecture:**
 
-\`\`\`
+```
 ┌─────────────────┐
 │   OWS Wallet    │
 └────────┬────────┘
@@ -245,13 +245,13 @@ This module is designed to slot into OWS’s **custom executable policy mechanis
 │  api.said       │
 │  protocol.com   │
 └─────────────────┘
-\`\`\`
+```
 
 ---
 
 ## Stats
 
-- **Mainnet Program:** \`5dpw6KEQPn248pnkkaYyWfHwu2nfb3LUMbTucb6LaA8G\`
+- **Mainnet Program:** `5dpw6KEQPn248pnkkaYyWfHwu2nfb3LUMbTucb6LaA8G`
 - **Registered Agents:** 2,651
 - **Verified Agents:** 2,591 (97.7%)
 - **Registration:** Free
