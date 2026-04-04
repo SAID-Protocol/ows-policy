@@ -5,15 +5,15 @@
 
 export interface TrustScore {
   score: number;          // 0-100 composite score
-  tier: string;           // "unverified" | "bronze" | "silver" | "gold" | "platinum"
+  tier: string;           // "unranked" | "bronze" | "silver" | "gold"
   badges: string[];       // ["verified", "trusted", "active", ...]
   sources: string[];      // ["said", "fairscale"]
-  identity: number;       // 0-25 pts (SAID layer)
-  activity: number;       // 0-18 pts (SAID layer)
-  economic: number;       // 0-14 pts (SAID layer) + 0-12 pts (FairScale layer)
-  ecosystem: number;      // 0-8 pts (SAID layer)
-  longevity: number;      // 0-5 pts (SAID layer)
-  fairscale: number;      // 0-30 pts (FairScale layer total)
+  identity: number;       // 0-10
+  activity: number;       // 0-10
+  economic: number;       // 0-10
+  ecosystem: number;      // 0-10
+  longevity: number;      // 0-10
+  fairscale: number;      // 0-10
   computedAt: string;     // ISO timestamp
 }
 
@@ -73,71 +73,50 @@ export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null>
 }
 
 /**
- * Spending limits for an agent tier
+ * Spending limits based on SAID trust tier.
+ *
+ * Research-backed defaults (Coinbase AgentKit, x402, Chimoney):
+ * - Anonymous (no SAID identity):        $0.50/tx,   $5/day
+ * - Registered (not verified):           $5/tx,      $25/day
+ * - Verified (score <50):                $50/tx,     $250/day
+ * - Trusted  (score 50-79):              $250/tx,    $1,000/day
+ * - Elite    (score 80+):                $1,000/tx,  $5,000/day
+ *
+ * Coinbase AgentKit defaults to $50/tx, $500/session, $1,000/day.
+ * Our Verified tier matches their per-tx default exactly.
  */
 export interface SpendingLimits {
-  perTx: number;    // Per-transaction limit in USD
-  daily: number;    // Daily cap in USD
-  tier: string;     // Tier name
+  perTransaction: number;
+  dailyCap: number;
 }
 
-/**
- * Calculate spending limits based on SAID trust score
- * 
- * Aligned with industry benchmarks:
- * - Coinbase AgentKit: $50/tx, $500/session, $1,000/day
- * - x402 defaults: $1/req, $100/day
- * - Chimoney L2: $50/tx, $200/day
- * 
- * Tier system:
- * - Anonymous: $0.50/tx, $5/day (x402 micropayments only)
- * - Registered (0-19): $5/tx, $25/day (small swaps, API payments)
- * - Verified (20-49): $50/tx, $250/day (matches Coinbase default)
- * - Trusted (50-79): $250/tx, $1,000/day (matches Coinbase daily cap)
- * - Elite (80+): $1,000/tx, $5,000/day (treasury ops, earned)
- */
-export function calculateSpendingLimits(agent: SAIDAgent | null): SpendingLimits {
-  // Anonymous: x402 micropayments only
+export function calculateSpendingLimit(agent: SAIDAgent | null): number {
+  return getSpendingLimits(agent).perTransaction;
+}
+
+export function getSpendingLimits(agent: SAIDAgent | null): SpendingLimits {
   if (!agent || !agent.registered) {
-    return { perTx: 0.50, daily: 5, tier: "Anonymous" };
+    return { perTransaction: 0.50, dailyCap: 5 };
   }
-  
-  // Registered but unverified: small transactions
+
   if (!agent.verified) {
-    return { perTx: 5, daily: 25, tier: "Registered" };
+    return { perTransaction: 5, dailyCap: 25 };
   }
-  
+
   // Use trustScore if available
   if (agent.trustScore) {
-    const ts = agent.trustScore;
-    
-    if (ts.score >= 80) {
-      return { perTx: 1000, daily: 5000, tier: "Elite" };
-    }
-    if (ts.score >= 50) {
-      return { perTx: 250, daily: 1000, tier: "Trusted" };
-    }
-    if (ts.score >= 20) {
-      return { perTx: 50, daily: 250, tier: "Verified" };
-    }
-    return { perTx: 50, daily: 250, tier: "Verified" };
+    const score = agent.trustScore.score;
+    if (score >= 80) return { perTransaction: 1000, dailyCap: 5000 };
+    if (score >= 50) return { perTransaction: 250, dailyCap: 1000 };
+    return { perTransaction: 50, dailyCap: 250 };
   }
-  
-  // Fallback to legacy reputation
-  if (agent.reputation.feedbackCount >= 50 && agent.reputation.score >= 0.95) {
-    return { perTx: 1000, daily: 5000, tier: "Elite" };
-  }
-  if (agent.reputation.score >= 0.80) {
-    return { perTx: 250, daily: 1000, tier: "Trusted" };
-  }
-  return { perTx: 50, daily: 250, tier: "Verified" };
-}
 
-/**
- * @deprecated Use calculateSpendingLimits() instead
- */
-export function calculateSpendingLimit(agent: SAIDAgent | null): number {
-  return calculateSpendingLimits(agent).perTx;
+  // Fallback to legacy reputation
+  const fc = agent.reputation.feedbackCount;
+  const s = agent.reputation.score;
+  if (fc >= 50 && s >= 0.95) return { perTransaction: 1000, dailyCap: 5000 };
+  if (fc >= 10 && s >= 0.80) return { perTransaction: 250, dailyCap: 1000 };
+  return { perTransaction: 50, dailyCap: 250 };
 }
 
 /**
@@ -145,20 +124,20 @@ export function calculateSpendingLimit(agent: SAIDAgent | null): number {
  */
 export function getTierName(agent: SAIDAgent | null): string {
   if (!agent || !agent.registered) return "Anonymous";
-  if (!agent.verified) return "Unverified";
-  
+  if (!agent.verified) return "Registered";
+
   if (agent.trustScore) {
-    const tier = agent.trustScore.tier;
-    const badges = agent.trustScore.badges || [];
-    
-    // Use tier from API directly
-    if (tier === "platinum") return "Platinum";
-    if (tier === "gold") return badges.includes("trusted") ? "Gold (Trusted)" : "Gold";
-    if (tier === "silver") return "Silver";
-    if (tier === "bronze") return "Bronze";
+    const score = agent.trustScore.score;
+    if (score >= 80) return "Elite";
+    if (score >= 50) return "Trusted";
     return "Verified";
   }
-  
+
+  // Fallback to legacy reputation
+  const fc = agent.reputation.feedbackCount;
+  const s = agent.reputation.score;
+  if (fc >= 50 && s >= 0.95) return "Elite";
+  if (fc >= 10 && s >= 0.80) return "Trusted";
   return "Verified";
 }
 
