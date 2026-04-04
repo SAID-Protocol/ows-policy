@@ -12,7 +12,7 @@ But a wallet without identity is a liability:
 - **Anonymous agents** can drain funds with zero accountability
 - **No trust layer** — every transaction is a leap of faith
 - **No reputation** — good actors and bad actors look identical
-- **No audit trail** — can't trace actions back to an identity
+- **No audit trail** — can’t trace actions back to an identity
 
 **OWS gives agents wallets. SAID gives agents identity, reputation, and trust.**
 
@@ -24,8 +24,8 @@ But a wallet without identity is a liability:
 - ✅ 2,651 registered agents
 - ✅ 2,591 verified agents (97.7%)
 - ✅ 6-component composite trust scores
-- ✅ Tier system: Bronze → Silver → Gold
-- ✅ Live API at `api.saidprotocol.com`
+- ✅ Tier system: Anonymous → Registered → Verified → Trusted → Elite
+- ✅ Live API at \`api.saidprotocol.com\`
 
 **This plugin** brings SAID into the OWS policy engine:
 - Wallets can **require SAID identity** before signing
@@ -41,81 +41,73 @@ But a wallet without identity is a liability:
 
 Before signing any transaction, the SAID policy checks:
 
-```
+\`\`\`
 Agent requests a transaction
- ↓
+  ↓
 OWS policy engine runs pre-sign checks
- ↓
-SAI plugin verifies via API:
+  ↓
+SAID plugin verifies via API:
   ✅ Does this wallet have a SAID identity?
   ✅ Is the agent verified?
-  ✅ What's the trust score? (6-component breakdown)
+  ✅ What’s the trust score? (6-component breakdown)
   ✅ Is the transaction within spending limits?
- ↓
+  ↓
 All checks pass → OWS signs the transaction
 Any check fails → Signing denied with reason
-```
+\`\`\`
 
-### 2. Trust Score Components & Limits
+### 2. Trust Score Components
 
-SAID computes a composite trust score (0-100) from two layers:
+SAID computes a composite trust score (0-100) from 6 components:
 
-**Layer 1: SAID Engine (70% / 70 pts max)**
-| Component | Points | Weight | Description |
-|-----------|--------|--------|-------------|
-| `identity` | 25 pts | 35.7% | Verification + profile completeness |
-| `activity` | 18 pts | 25.7% | Feedback count + interactions |
-| `economic` | 14 pts | 20% | Reputation score + passport NFT |
-| `ecosystem` | 8 pts | 11.4% | Endpoints (MCP/A2A) + skills |
-| `longevity` | 5 pts | 7.1% | Account age |
-
-**Layer 2: FairScale Enrichment (30% / 30 pts max)**
-| Component | Points | Description |
+| Component | Weight | Description |
 |-----------|--------|-------------|
-| `economic` | 12 pts | On-chain wallet behavior |
-| `behavioral` | 10 pts | Transaction patterns |
-| `cross_validation` | 8 pts | External reputation signals |
+| \`identity\` | 30% | Verification + profile completeness |
+| \`activity\` | 20% | Feedback count + interactions |
+| \`economic\` | 20% | Reputation score + passport NFT |
+| \`ecosystem\` | 15% | Endpoints (MCP/A2A) + skills |
+| \`longevity\` | 10% | Account age |
+| \`fairscale\` | 5% | External reputation integration |
 
-**Spending Limits by Tier** (aligned with Coinbase AgentKit, x402, Chimoney):
+**Spending Tiers (research-backed defaults):**
 
-| Tier | Score | Per-Tx | Daily Cap | Rationale |
-|------|-------|--------|-----------|-----------|
-| Anonymous | — | $0.50 | $5 | x402 micropayments only |
-| Registered | 0-19 | $5 | $25 | Small swaps, API payments |
-| Verified | 20-49 | $50 | $250 | Matches Coinbase default |
-| Trusted | 50-79 | $250 | $1,000 | Staking, LP, trading |
-| Elite | 80+ | $1,000 | $5,000 | Treasury ops, earned |
+| Tier | Per-tx Limit | Daily Cap | Requirements |
+|------|-------------|-----------|-------------|
+| **Anonymous** | $0.50 | $5 | No SAID identity |
+| **Registered** | $5 | $25 | Registered, not verified |
+| **Verified** | $50 | $250 | Verified, trust score <50 |
+| **Trusted** | $250 | $1,000 | Verified, trust score 50-79 |
+| **Elite** | $1,000 | $5,000 | Verified, trust score 80+ |
 
-**Why daily caps matter:** The [Lobstar Wilde incident](https://x.com/0xSloppy/status/1892022263848497289) (Feb 2026) — an agent accidentally transferred $450K because it had raw keys with no limits. With a $1,000 daily cap, max loss would've been $1,000.
-
-**Badges:** `verified`, `trusted`, `active`, `passport`, `l2_verified`, `lst_staker`, `no_dumps`
+Our Verified tier ($50/tx) matches [Coinbase AgentKit’s default per-transaction limit](https://agentbets.ai/guides/coinbase-agentic-wallets-guide/). Limits are configurable per platform.
 
 ### 3. Policy Configuration
 
-```typescript
+\`\`\`typescript
 import { SAIDPolicy } from "said-ows-policy";
 
 // Strict: Verified + high trust score
-const policy = new SAIDPolicy({
+const strict = new SAIDPolicy({
   requireVerified: true,
-  minTrustScore: 50,  // 50/100 = silver tier minimum
+  minTrustScore: 50,  // Trusted tier minimum
   useDynamicLimits: true,
+  blockAnonymous: true,
 });
 
-// Relaxed: Just check identity
-const policy = new SAIDPolicy({
+// Relaxed: Allow anyone, dynamic limits by tier
+const relaxed = new SAIDPolicy({
   requireVerified: false,
   useDynamicLimits: true,
 });
-```
+\`\`\`
 
 ---
 
 ## Installation
 
-```bash
+\`\`\`bash
 npm install said-ows-policy
-```
+\`\`\`
 
 ---
 
@@ -123,38 +115,37 @@ npm install said-ows-policy
 
 ### Basic Example
 
-```typescript
+\`\`\`typescript
 import { SAIDPolicy } from "said-ows-policy";
 
 const policy = new SAIDPolicy({
   requireVerified: true,
-  minTrustScore: 50,  // Silver tier or above
+  minTrustScore: 50,  // Trusted tier or above
   useDynamicLimits: true,
 });
 
 const result = await policy.evaluate({
   signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-  amountUSD: 100,
+  amountUSD: 25,
 });
 
 if (result.allowed) {
-  console.log("✅ Transaction allowed");
-  console.log("Agent:", result.metadata.agentTier);
-  console.log("Trust Score:", result.metadata.trustScore);
-  console.log("Spending Limit:", result.metadata.spendingLimit);
+  console.log("✅ Allowed");
+  console.log("Tier:", result.metadata.agentTier);        // "Verified"
+  console.log("Per-tx limit:", result.metadata.spendingLimit); // 50
+  console.log("Trust score:", result.metadata.trustScore);     // 39
 } else {
-  console.log("❌ Transaction denied");
-  console.log("Reason:", result.reason);
+  console.log("❌ Denied:", result.reason);
 }
-```
+\`\`\`
 
 ---
 
 ## CLI Wrapper
 
-For integration with OWS's custom executable policy slot:
+For integration with OWS’s custom executable policy slot:
 
-```bash
+\`\`\`bash
 # Install dependencies
 npm install
 
@@ -163,22 +154,20 @@ npm run build
 
 # Run CLI (reads JSON from stdin, outputs JSON to stdout)
 echo '{"signerAddress":"4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q","amountUSD":50}' | node dist/cli.js
-```
+\`\`\`
 
 **Output format:**
-```json
+\`\`\`json
 {
   "allowed": true,
   "metadata": {
     "agentTier": "Verified",
-    "perTxLimit": 50,
-    "dailyCap": 250,
-    "dailyRemaining": 250,
+    "spendingLimit": 50,
     "trustScore": 39,
     "isVerified": true
   }
 }
-```
+\`\`\`
 
 This CLI format is exactly what OWS expects for external policy executables.
 
@@ -188,18 +177,18 @@ This CLI format is exactly what OWS expects for external policy executables.
 
 Run the included demo to see SAID policy in action:
 
-```bash
+\`\`\`bash
 npm install
 npm run demo
-```
+\`\`\`
 
 ---
 
 ## API Response Format
 
-The `/api/verify/{wallet}` endpoint returns:
+The \`/api/verify/{wallet}\` endpoint returns:
 
-```json
+\`\`\`json
 {
   "registered": true,
   "verified": true,
@@ -220,23 +209,22 @@ The `/api/verify/{wallet}` endpoint returns:
   "identity": { "name": "Kai", "twitter": "kaiclawd", ... },
   "reputation": { "score": 0, "feedbackCount": 0, "trustTier": "medium" }
 }
-```
-
-**Policy mapping:** This agent (score 39) maps to **Verified** tier → $50/tx, $250/day.
+\`\`\`
 
 ---
 
 ## OWS Integration Path
 
-This module is designed to slot into OWS's **custom executable policy mechanism**:
+This module is designed to slot into OWS’s **custom executable policy mechanism**:
 
 1. OWS supports custom policy executables that read JSON from stdin and output JSON to stdout
-2. Our CLI wrapper (`cli.ts`) implements this interface
+2. Our CLI wrapper (\`cli.ts\`) implements this interface
 3. OWS calls the executable before each transaction
-4. The executable queries SAID's API and returns allow/deny decision
+4. The executable queries SAID’s API and returns allow/deny decision
 
 **Architecture:**
-```
+
+\`\`\`
 ┌─────────────────┐
 │   OWS Wallet    │
 └────────┬────────┘
@@ -257,43 +245,19 @@ This module is designed to slot into OWS's **custom executable policy mechanism*
 │  api.said       │
 │  protocol.com   │
 └─────────────────┘
-```
+\`\`\`
 
 ---
 
 ## Stats
 
-- **Mainnet Program:** `5dpw6KEQPn248pnkkaYyWfHwu2nfb3LUMbTucb6LaA8G`
+- **Mainnet Program:** \`5dpw6KEQPn248pnkkaYyWfHwu2nfb3LUMbTucb6LaA8G\`
 - **Registered Agents:** 2,651
 - **Verified Agents:** 2,591 (97.7%)
 - **Registration:** Free
 - **Verification:** 0.01 SOL
 - **Website:** [saidprotocol.com](https://saidprotocol.com)
 - **API:** [api.saidprotocol.com](https://api.saidprotocol.com)
-
----
-
-## Industry Benchmarks
-
-Our tier limits are aligned with production systems:
-
-| System | Per-Tx | Daily | Notes |
-|--------|--------|-------|-------|
-| **Coinbase AgentKit** | $50 | $1,000 | Most widely deployed |
-| **x402 defaults** | $1 | $100 | Micropayments focus |
-| **Chimoney L2** | $50 | $200 | Approval above $100 |
-| **SAID Anonymous** | $0.50 | $5 | x402 micropayments only |
-| **SAID Verified** | $50 | $250 | Matches Coinbase default |
-| **SAID Trusted** | $250 | $1,000 | Matches Coinbase daily |
-
-**Why both limits matter:**
-
-The [Lobstar Wilde incident](https://x.com/0xSloppy/status/1892022263848497289) (Feb 2026) demonstrated why per-tx limits alone aren't enough:
-- Agent had unlimited access to $450K
-- Single prompt injection → entire balance drained
-- With $1,000 daily cap → max loss would be $1,000
-
-**Daily caps are the real safety net.** An agent could do fifty $50 transactions and drain $2,500 even with a $50 per-tx cap.
 
 ---
 
