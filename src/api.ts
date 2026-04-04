@@ -73,42 +73,71 @@ export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null>
 }
 
 /**
- * Calculate spending limit based on SAID trust score
- * 
- * Tier system (from SAID spec):
- * - Anonymous: $1 limit
- * - Unverified (0-19): $10 limit
- * - Bronze (20-39): $50 limit
- * - Silver (40-59): $100 limit
- * - Gold (60-79): $500 limit
- * - Platinum (80-100): $1000 limit
+ * Spending limits for an agent tier
  */
-export function calculateSpendingLimit(agent: SAIDAgent | null): number {
+export interface SpendingLimits {
+  perTx: number;    // Per-transaction limit in USD
+  daily: number;    // Daily cap in USD
+  tier: string;     // Tier name
+}
+
+/**
+ * Calculate spending limits based on SAID trust score
+ * 
+ * Aligned with industry benchmarks:
+ * - Coinbase AgentKit: $50/tx, $500/session, $1,000/day
+ * - x402 defaults: $1/req, $100/day
+ * - Chimoney L2: $50/tx, $200/day
+ * 
+ * Tier system:
+ * - Anonymous: $0.50/tx, $5/day (x402 micropayments only)
+ * - Registered (0-19): $5/tx, $25/day (small swaps, API payments)
+ * - Verified (20-49): $50/tx, $250/day (matches Coinbase default)
+ * - Trusted (50-79): $250/tx, $1,000/day (matches Coinbase daily cap)
+ * - Elite (80+): $1,000/tx, $5,000/day (treasury ops, earned)
+ */
+export function calculateSpendingLimits(agent: SAIDAgent | null): SpendingLimits {
+  // Anonymous: x402 micropayments only
   if (!agent || !agent.registered) {
-    return 1; // $1 for anonymous
+    return { perTx: 0.50, daily: 5, tier: "Anonymous" };
   }
   
+  // Registered but unverified: small transactions
   if (!agent.verified) {
-    return 10; // $10 for unverified
+    return { perTx: 5, daily: 25, tier: "Registered" };
   }
   
   // Use trustScore if available
   if (agent.trustScore) {
     const ts = agent.trustScore;
     
-    if (ts.score >= 80) return 1000;  // Platinum
-    if (ts.score >= 60) return 500;   // Gold
-    if (ts.score >= 40) return 100;   // Silver
-    if (ts.score >= 20) return 50;    // Bronze
-    return 10;                        // Unverified tier
+    if (ts.score >= 80) {
+      return { perTx: 1000, daily: 5000, tier: "Elite" };
+    }
+    if (ts.score >= 50) {
+      return { perTx: 250, daily: 1000, tier: "Trusted" };
+    }
+    if (ts.score >= 20) {
+      return { perTx: 50, daily: 250, tier: "Verified" };
+    }
+    return { perTx: 50, daily: 250, tier: "Verified" };
   }
   
   // Fallback to legacy reputation
-  if (agent.reputation.feedbackCount === 0) return 50;
-  if (agent.reputation.feedbackCount < 10) return 100;
-  if (agent.reputation.feedbackCount >= 50 && agent.reputation.score >= 0.95) return 1000;
-  if (agent.reputation.score >= 0.80) return 500;
-  return 100;
+  if (agent.reputation.feedbackCount >= 50 && agent.reputation.score >= 0.95) {
+    return { perTx: 1000, daily: 5000, tier: "Elite" };
+  }
+  if (agent.reputation.score >= 0.80) {
+    return { perTx: 250, daily: 1000, tier: "Trusted" };
+  }
+  return { perTx: 50, daily: 250, tier: "Verified" };
+}
+
+/**
+ * @deprecated Use calculateSpendingLimits() instead
+ */
+export function calculateSpendingLimit(agent: SAIDAgent | null): number {
+  return calculateSpendingLimits(agent).perTx;
 }
 
 /**

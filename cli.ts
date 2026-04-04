@@ -42,7 +42,13 @@ async function main() {
     
     const result = await policy.evaluate(request);
     
+    // Output JSON result
     console.log(JSON.stringify(result, null, 2));
+    
+    // If transaction would be allowed, record the spend
+    if (result.allowed && request.amountUSD) {
+      policy.recordSpend(request.signerAddress, request.amountUSD);
+    }
     
     process.exit(result.allowed ? 0 : 1);
     

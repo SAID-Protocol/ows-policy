@@ -56,7 +56,7 @@ All checks pass → OWS signs the transaction
 Any check fails → Signing denied with reason
 ```
 
-### 2. Trust Score Components
+### 2. Trust Score Components & Limits
 
 SAID computes a composite trust score (0-100) from two layers:
 
@@ -76,12 +76,17 @@ SAID computes a composite trust score (0-100) from two layers:
 | `behavioral` | 10 pts | Transaction patterns |
 | `cross_validation` | 8 pts | External reputation signals |
 
-**Tiers:**
-- ⚪ **Unverified** (0-19): $10 limit
-- 🥉 **Bronze** (20-39): $50 limit
-- 🥈 **Silver** (40-59): $100 limit
-- 🥇 **Gold** (60-79): $500 limit
-- 💜 **Platinum** (80-100): $1000 limit
+**Spending Limits by Tier** (aligned with Coinbase AgentKit, x402, Chimoney):
+
+| Tier | Score | Per-Tx | Daily Cap | Rationale |
+|------|-------|--------|-----------|-----------|
+| Anonymous | — | $0.50 | $5 | x402 micropayments only |
+| Registered | 0-19 | $5 | $25 | Small swaps, API payments |
+| Verified | 20-49 | $50 | $250 | Matches Coinbase default |
+| Trusted | 50-79 | $250 | $1,000 | Staking, LP, trading |
+| Elite | 80+ | $1,000 | $5,000 | Treasury ops, earned |
+
+**Why daily caps matter:** The [Lobstar Wilde incident](https://x.com/0xSloppy/status/1892022263848497289) (Feb 2026) — an agent accidentally transferred $450K because it had raw keys with no limits. With a $1,000 daily cap, max loss would've been $1,000.
 
 **Badges:** `verified`, `trusted`, `active`, `passport`, `l2_verified`, `lst_staker`, `no_dumps`
 
@@ -165,8 +170,10 @@ echo '{"signerAddress":"4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q","amountUSD
 {
   "allowed": true,
   "metadata": {
-    "agentTier": "Bronze",
-    "spendingLimit": 50,
+    "agentTier": "Verified",
+    "perTxLimit": 50,
+    "dailyCap": 250,
+    "dailyRemaining": 250,
     "trustScore": 39,
     "isVerified": true
   }
@@ -263,6 +270,30 @@ This module is designed to slot into OWS's **custom executable policy mechanism*
 - **Verification:** 0.01 SOL
 - **Website:** [saidprotocol.com](https://saidprotocol.com)
 - **API:** [api.saidprotocol.com](https://api.saidprotocol.com)
+
+---
+
+## Industry Benchmarks
+
+Our tier limits are aligned with production systems:
+
+| System | Per-Tx | Daily | Notes |
+|--------|--------|-------|-------|
+| **Coinbase AgentKit** | $50 | $1,000 | Most widely deployed |
+| **x402 defaults** | $1 | $100 | Micropayments focus |
+| **Chimoney L2** | $50 | $200 | Approval above $100 |
+| **SAID Anonymous** | $0.50 | $5 | x402 micropayments only |
+| **SAID Verified** | $50 | $250 | Matches Coinbase default |
+| **SAID Trusted** | $250 | $1,000 | Matches Coinbase daily |
+
+**Why both limits matter:**
+
+The [Lobstar Wilde incident](https://x.com/0xSloppy/status/1892022263848497289) (Feb 2026) demonstrated why per-tx limits alone aren't enough:
+- Agent had unlimited access to $450K
+- Single prompt injection → entire balance drained
+- With $1,000 daily cap → max loss would be $1,000
+
+**Daily caps are the real safety net.** An agent could do fifty $50 transactions and drain $2,500 even with a $50 per-tx cap.
 
 ---
 

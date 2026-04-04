@@ -1,4 +1,4 @@
-import { verifySAIDAgent, calculateSpendingLimit, getTierName, getTrustRatio, SAIDAgent } from "./api";
+import { verifySAIDAgent, calculateSpendingLimits, getTierName, getTrustRatio, SAIDAgent, SpendingLimits } from "./api";
 
 /**
  * Policy configuration for SAID-gated signing
@@ -13,11 +13,17 @@ export interface SAIDPolicyConfig {
   /** Use dynamic spending limits based on SAID tier */
   useDynamicLimits?: boolean;
   
-  /** Fixed spending limit in USD (if not using dynamic limits) */
-  fixedLimitUSD?: number;
+  /** Fixed per-tx limit in USD (if not using dynamic limits) */
+  fixedPerTxLimit?: number;
+  
+  /** Fixed daily cap in USD (if not using dynamic limits) */
+  fixedDailyCap?: number;
   
   /** Block anonymous agents entirely */
   blockAnonymous?: boolean;
+  
+  /** Daily spend tracker (wallet -> USD spent today) */
+  dailySpendTracker?: Map<string, number>;
 }
 
 /**
@@ -39,7 +45,9 @@ export interface PolicyResult {
   reason?: string;
   metadata?: {
     agentTier?: string;
-    spendingLimit?: number;
+    perTxLimit?: number;
+    dailyCap?: number;
+    dailyRemaining?: number;
     trustScore?: number;
     isVerified?: boolean;
     agent?: SAIDAgent;
@@ -51,6 +59,10 @@ export interface PolicyResult {
  * 
  * Integrates SAID's identity and trust system
  * with OWS's policy engine for identity-gated signing
+ * 
+ * Industry-aligned limits (Coinbase AgentKit, x402, Chimoney):
+ * - Per-transaction limits prevent single catastrophic transfers
+ * - Daily caps are the real safety net (prevent drain via many small txs)
  */
 export class SAIDPolicy {
   private config: SAIDPolicyConfig;
@@ -60,9 +72,33 @@ export class SAIDPolicy {
       requireVerified: config.requireVerified || false,
       minTrustScore: config.minTrustScore || 0,
       useDynamicLimits: config.useDynamicLimits !== undefined ? config.useDynamicLimits : true,
-      fixedLimitUSD: config.fixedLimitUSD,
+      fixedPerTxLimit: config.fixedPerTxLimit,
+      fixedDailyCap: config.fixedDailyCap,
       blockAnonymous: config.blockAnonymous || false,
+      dailySpendTracker: config.dailySpendTracker || new Map<string, number>(),
     };
+  }
+
+  /**
+   * Get current daily spend for a wallet
+   */
+  getDailySpend(wallet: string): number {
+    return this.config.dailySpendTracker?.get(wallet) || 0;
+  }
+
+  /**
+   * Record spend for a wallet (call after transaction completes)
+   */
+  recordSpend(wallet: string, amount: number): void {
+    const current = this.getDailySpend(wallet);
+    this.config.dailySpendTracker?.set(wallet, current + amount);
+  }
+
+  /**
+   * Reset daily spend tracker (call at start of new day)
+   */
+  resetDailySpend(): void {
+    this.config.dailySpendTracker?.clear();
   }
 
   /**
@@ -72,6 +108,11 @@ export class SAIDPolicy {
     try {
       // Step 1: Verify agent via SAID API
       const agent = await verifySAIDAgent(request.signerAddress);
+
+      // Get spending limits
+      const limits: SpendingLimits = this.config.useDynamicLimits
+        ? calculateSpendingLimits(agent)
+        : { perTx: this.config.fixedPerTxLimit || 100, daily: this.config.fixedDailyCap || 1000, tier: "Custom" };
 
       // Handle no SAID identity
       if (!agent) {
@@ -89,14 +130,35 @@ export class SAIDPolicy {
           };
         }
         
-        // Allow anonymous with $1 limit
-        if (this.config.useDynamicLimits && request.amountUSD) {
-          const limit = calculateSpendingLimit(null);
-          if (request.amountUSD > limit) {
+        // Check limits for anonymous
+        if (request.amountUSD) {
+          // Per-transaction check
+          if (request.amountUSD > limits.perTx) {
             return {
               allowed: false,
-              reason: `Transaction amount $${request.amountUSD} exceeds limit for anonymous agents ($${limit})`,
-              metadata: { agentTier: "Anonymous", spendingLimit: limit },
+              reason: `Transaction amount $${request.amountUSD} exceeds per-tx limit for anonymous agents ($${limits.perTx})`,
+              metadata: { 
+                agentTier: "Anonymous", 
+                perTxLimit: limits.perTx,
+                dailyCap: limits.daily,
+                dailyRemaining: limits.daily - this.getDailySpend(request.signerAddress),
+              },
+            };
+          }
+          
+          // Daily cap check
+          const dailySpend = this.getDailySpend(request.signerAddress);
+          const remaining = limits.daily - dailySpend;
+          if (request.amountUSD > remaining) {
+            return {
+              allowed: false,
+              reason: `Transaction would exceed daily cap for anonymous agents ($${limits.daily}/day, $${remaining.toFixed(2)} remaining)`,
+              metadata: { 
+                agentTier: "Anonymous", 
+                perTxLimit: limits.perTx,
+                dailyCap: limits.daily,
+                dailyRemaining: remaining,
+              },
             };
           }
         }
@@ -105,7 +167,9 @@ export class SAIDPolicy {
           allowed: true,
           metadata: {
             agentTier: "Anonymous",
-            spendingLimit: 1,
+            perTxLimit: limits.perTx,
+            dailyCap: limits.daily,
+            dailyRemaining: limits.daily - this.getDailySpend(request.signerAddress),
             isVerified: false,
           },
         };
@@ -118,6 +182,8 @@ export class SAIDPolicy {
           reason: `Agent is not SAID verified. Verification costs 0.01 SOL.`,
           metadata: {
             agentTier: getTierName(agent),
+            perTxLimit: limits.perTx,
+            dailyCap: limits.daily,
             isVerified: false,
             agent,
           },
@@ -135,6 +201,8 @@ export class SAIDPolicy {
             metadata: {
               agentTier: getTierName(agent),
               trustScore,
+              perTxLimit: limits.perTx,
+              dailyCap: limits.daily,
               isVerified: agent.verified,
               agent,
             },
@@ -142,19 +210,36 @@ export class SAIDPolicy {
         }
       }
 
-      // Step 4: Check spending limit
+      // Step 4: Check spending limits (per-tx and daily)
       if (request.amountUSD) {
-        const limit = this.config.useDynamicLimits
-          ? calculateSpendingLimit(agent)
-          : this.config.fixedLimitUSD || 100;
-        
-        if (request.amountUSD > limit) {
+        // Per-transaction check
+        if (request.amountUSD > limits.perTx) {
           return {
             allowed: false,
-            reason: `Transaction amount $${request.amountUSD} exceeds spending limit $${limit} for ${getTierName(agent)} tier`,
+            reason: `Transaction amount $${request.amountUSD} exceeds per-tx limit $${limits.perTx} for ${limits.tier} tier`,
             metadata: {
-              agentTier: getTierName(agent),
-              spendingLimit: limit,
+              agentTier: limits.tier,
+              perTxLimit: limits.perTx,
+              dailyCap: limits.daily,
+              dailyRemaining: limits.daily - this.getDailySpend(request.signerAddress),
+              isVerified: agent.verified,
+              agent,
+            },
+          };
+        }
+        
+        // Daily cap check
+        const dailySpend = this.getDailySpend(request.signerAddress);
+        const remaining = limits.daily - dailySpend;
+        if (request.amountUSD > remaining) {
+          return {
+            allowed: false,
+            reason: `Transaction would exceed daily cap for ${limits.tier} tier ($${limits.daily}/day, $${remaining.toFixed(2)} remaining)`,
+            metadata: {
+              agentTier: limits.tier,
+              perTxLimit: limits.perTx,
+              dailyCap: limits.daily,
+              dailyRemaining: remaining,
               isVerified: agent.verified,
               agent,
             },
@@ -163,13 +248,14 @@ export class SAIDPolicy {
       }
 
       // All checks passed
+      const dailySpend = this.getDailySpend(request.signerAddress);
       return {
         allowed: true,
         metadata: {
-          agentTier: getTierName(agent),
-          spendingLimit: this.config.useDynamicLimits 
-            ? calculateSpendingLimit(agent)
-            : this.config.fixedLimitUSD || 100,
+          agentTier: limits.tier,
+          perTxLimit: limits.perTx,
+          dailyCap: limits.daily,
+          dailyRemaining: limits.daily - dailySpend,
           trustScore: agent.trustScore?.score,
           isVerified: agent.verified,
           agent,
