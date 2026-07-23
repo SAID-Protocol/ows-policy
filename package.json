@@ -1,16 +1,28 @@
 {
   "name": "said-ows-policy",
-  "version": "1.0.0",
-  "description": "SAID Protocol identity-gated signing for Open Wallet Standard",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "version": "2.0.0",
+  "description": "SAID Protocol identity-gated signing with enforcement for Open Wallet Standard",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
     "said-policy": "./dist/cli.js"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "scripts": {
-    "build": "tsc",
-    "demo": "ts-node demo/reputation-demo.ts",
-    "test": "ts-node demo/reputation-demo.ts"
+    "build": "tsup",
+    "test": "node --test test/policy.test.cjs",
+    "test:live": "node --test test/policy.live.cjs",
+    "demo": "node demo/reputation-demo.mjs"
   },
   "keywords": [
     "ows",
@@ -19,6 +31,9 @@
     "agent-identity",
     "reputation",
     "policy",
+    "enforcement",
+    "staking",
+    "slashing",
     "solana"
   ],
   "author": "SAID Protocol",
@@ -29,7 +44,11 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.0.0",
-    "ts-node": "^10.9.0"
+    "tsup": "^8.0.0",
+    "typescript": "^5.0.0"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
   }
 }

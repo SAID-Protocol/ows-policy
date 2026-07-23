@@ -1,4 +1,26 @@
-export { SAIDPolicy } from "./policy";
-export type { SAIDPolicyConfig, TransactionRequest, PolicyResult } from "./policy";
-export type { SAIDAgent, TrustScore, SpendingLimits } from "./api";
-export { verifySAIDAgent, calculateSpendingLimits, calculateSpendingLimit, getTierName, getTrustRatio } from "./api";
+// ── Main exports ────────────────────────────────────────────────────────────
+
+export { SAIDPolicy, createPolicy, getPreset } from "./policy";
+export type {
+  SAIDPolicyConfig,
+  TransactionRequest,
+  PolicyResult,
+  PresetName,
+} from "./policy";
+
+// ── API exports ─────────────────────────────────────────────────────────────
+
+export {
+  SAIDApiClient,
+  verifySAIDAgent,
+  calculateSpendingLimit,
+  getSpendingLimits,
+  getTierName,
+  getTrustRatio,
+} from "./api";
+export type {
+  SAIDAgent,
+  TrustScore,
+  SpendingLimits,
+  SAIDApiClientOptions,
+} from "./api";

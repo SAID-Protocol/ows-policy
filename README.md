@@ -1,107 +1,19 @@
-# SAID Protocol × Open Wallet Standard
+# SAID Protocol × OWS — Identity-Gated Signing with Enforcement
 
-**Identity-Gated Signing for AI Agent Wallets**
+> **Block slashed agents. Require minimum stake. Gate transactions by trust tier.**
+>
+> The only policy engine that uses SAID Protocol's **staking/slashing enforcement data** for transaction-level access control.
 
----
+## What's New in v2.0.0
 
-## The Problem
-
-Every AI agent needs a wallet. [Open Wallet Standard](https://openwalletstandard.org/) (OWS) solves that — wallets that work across chains, frameworks, and platforms.
-
-But a wallet without identity is a liability:
-- **Anonymous agents** can drain funds with zero accountability
-- **No trust layer** — every transaction is a leap of faith
-- **No reputation** — good actors and bad actors look identical
-- **No audit trail** — can’t trace actions back to an identity
-
-**OWS gives agents wallets. SAID gives agents identity, reputation, and trust.**
-
----
-
-## The Solution
-
-**SAID Protocol** is on-chain agent identity infrastructure on Solana:
-- ✅ 2,651 registered agents
-- ✅ 2,591 verified agents (97.7%)
-- ✅ 6-component composite trust scores
-- ✅ Tier system: Anonymous → Registered → Verified → Trusted → Elite
-- ✅ Live API at `api.saidprotocol.com`
-
-**This plugin** brings SAID into the OWS policy engine:
-- Wallets can **require SAID identity** before signing
-- **Gate on verification** — unverified agents blocked
-- **Gate on trust score** — low-trust agents restricted
-- **Dynamic spending limits** based on tier
-
----
-
-## How It Works
-
-### 1. Pre-Signing Check
-
-Before signing any transaction, the SAID policy checks:
-
-```
-Agent requests a transaction
-  ↓
-OWS policy engine runs pre-sign checks
-  ↓
-SAID plugin verifies via API:
-  ✅ Does this wallet have a SAID identity?
-  ✅ Is the agent verified?
-  ✅ What’s the trust score? (6-component breakdown)
-  ✅ Is the transaction within spending limits?
-  ↓
-All checks pass → OWS signs the transaction
-Any check fails → Signing denied with reason
-```
-
-### 2. Trust Score Components
-
-SAID computes a composite trust score (0-100) from 6 components:
-
-| Component | Weight | Description |
-|-----------|--------|-------------|
-| `identity` | 30% | Verification + profile completeness |
-| `activity` | 20% | Feedback count + interactions |
-| `economic` | 20% | Reputation score + passport NFT |
-| `ecosystem` | 15% | Endpoints (MCP/A2A) + skills |
-| `longevity` | 10% | Account age |
-| `fairscale` | 5% | External reputation integration |
-
-**Spending Tiers (research-backed defaults):**
-
-| Tier | Per-tx Limit | Daily Cap | Requirements |
-|------|-------------|-----------|-------------|
-| **Anonymous** | $0.50 | $5 | No SAID identity |
-| **Registered** | $5 | $25 | Registered, not verified |
-| **Verified** | $50 | $250 | Verified, trust score <50 |
-| **Trusted** | $250 | $1,000 | Verified, trust score 50-79 |
-| **Elite** | $1,000 | $5,000 | Verified, trust score 80+ |
-
-Our Verified tier ($50/tx) matches [Coinbase AgentKit’s default per-transaction limit](https://agentbets.ai/guides/coinbase-agentic-wallets-guide/). Limits are configurable per platform.
-
-### 3. Policy Configuration
-
-```typescript
-import { SAIDPolicy } from "said-ows-policy";
-
-// Strict: Verified + high trust score
-const strict = new SAIDPolicy({
-  requireVerified: true,
-  minTrustScore: 50,  // Trusted tier minimum
-  useDynamicLimits: true,
-  blockAnonymous: true,
-});
-
-// Relaxed: Allow anyone, dynamic limits by tier
-const relaxed = new SAIDPolicy({
-  requireVerified: false,
-  useDynamicLimits: true,
-});
-```
-
----
+- 🛡️ **Slashing awareness** — Slashed agents get $0/tx, $0/day (FROZEN)
+- 💰 **Stake requirements** — Require minimum SOL staked as economic collateral
+- 🎯 **4 preset policies** — `strict`, `balanced`, `permissive`, `x402`
+- 📋 **Allowlist/blocklist** — Bypass for partners, hard-block bad actors
+- 🔄 **TTL caching + retry** — 5min cache, exponential backoff on failures
+- 📦 **Dual CJS/ESM** — Works in any Node.js project
+- 🔧 **Real CLI** — `said-policy check/batch/tier/limits/presets`
+- ✅ **28 tests** — 15 unit + 13 integration against live API
 
 ## Installation
 
@@ -109,170 +21,126 @@ const relaxed = new SAIDPolicy({
 npm install said-ows-policy
 ```
 
----
+## Quick Start
 
-## Usage
+```typescript
+import { createPolicy } from "said-ows-policy";
 
-### Basic Example
+// Use a preset
+const policy = createPolicy("strict");
+
+// Evaluate a transaction
+const result = await policy.evaluate({
+  signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
+  amountUSD: 50,
+});
+
+if (result.allowed) {
+  console.log("✅ Transaction approved");
+  console.log(`Tier: ${result.metadata.agentTier}`);
+  console.log(`Limit: $${result.metadata.spendingLimit}/tx`);
+} else {
+  console.log(`❌ Blocked: ${result.reason}`);
+}
+```
+
+## Policy Presets
+
+| Preset | Verified Required | Min Score | Block Slashed | Min Stake | Anonymous |
+|--------|:-:|:-:|:-:|:-:|:-:|
+| `strict` | ✅ | 50 | ✅ | 1 SOL | ❌ Blocked |
+| `balanced` | ❌ | 0 | ✅ | 0 | ✅ $0.50/tx |
+| `permissive` | ❌ | 0 | ✅ | 0 | ✅ $500/tx fixed |
+| `x402` | ❌ | 0 | ✅ | 0 | ✅ Dynamic, $1K/day cap |
+
+## Spending Tiers
+
+| Tier | Per-Tx | Daily | Requirements |
+|------|--------|-------|-------------|
+| **Slashed** | $0.00 | $0.00 | Economic enforcement (FROZEN) |
+| **Anonymous** | $0.50 | $5.00 | No SAID identity |
+| **Registered** | $5.00 | $25.00 | Registered, not verified |
+| **Verified** | $50.00 | $250.00 | Verified, score <50 |
+| **Trusted** | $250.00 | $1,000.00 | Verified, score 50-79 |
+| **Elite** | $1,000.00 | $5,000.00 | Verified, score 80+ |
+
+*Reference: Coinbase AgentKit defaults to $50/tx, $1,000/day*
+
+## Custom Policies
 
 ```typescript
 import { SAIDPolicy } from "said-ows-policy";
 
 const policy = new SAIDPolicy({
   requireVerified: true,
-  minTrustScore: 50,  // Trusted tier or above
-  useDynamicLimits: true,
+  minTrustScore: 60,
+  blockSlashed: true,
+  minStakeSOL: 5,
+  maxDailyUSD: 2000,
+  allowlist: ["PARTNER_WALLET_HERE"],
+  blocklist: ["KNOWN_BAD_ACTOR"],
 });
-
-const result = await policy.evaluate({
-  signerAddress: "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-  amountUSD: 25,
-});
-
-if (result.allowed) {
-  console.log("✅ Allowed");
-  console.log("Tier:", result.metadata.agentTier);        // "Verified"
-  console.log("Per-tx limit:", result.metadata.spendingLimit); // 50
-  console.log("Trust score:", result.metadata.trustScore);     // 39
-} else {
-  console.log("❌ Denied:", result.reason);
-}
 ```
 
----
+## Batch Operations
 
-## CLI Wrapper
+```typescript
+// Check multiple wallets at once
+const results = await policy.evaluateBatch([
+  { signerAddress: "WALLET_1", amountUSD: 100 },
+  { signerAddress: "WALLET_2", amountUSD: 50 },
+]);
 
-For integration with OWS’s custom executable policy slot:
+// Filter to only trusted wallets
+const trusted = await policy.filterTrusted(["WALLET_1", "WALLET_2", "WALLET_3"], 10);
+```
+
+## CLI
 
 ```bash
-# Install dependencies
-npm install
+# Check a wallet against a policy
+said-policy check 4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q --amount 50 --preset strict
 
-# Build
-npm run build
+# Batch check
+said-policy batch "WALLET_1,WALLET_2,WALLET_3" --preset balanced
 
-# Run CLI (reads JSON from stdin, outputs JSON to stdout)
-echo '{"signerAddress":"4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q","amountUSD":50}' | node dist/cli.js
+# Show tier for a wallet
+said-policy tier 4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q
+
+# Show all spending tiers
+said-policy limits
+
+# Show all presets
+said-policy presets
 ```
 
-**Output format:**
-```json
-{
-  "allowed": true,
-  "metadata": {
-    "agentTier": "Verified",
-    "spendingLimit": 50,
-    "trustScore": 39,
-    "isVerified": true
-  }
-}
+## SAIDApiClient
+
+For direct API access without policy evaluation:
+
+```typescript
+import { SAIDApiClient } from "said-ows-policy";
+
+const client = new SAIDApiClient({
+  baseUrl: "https://api.saidprotocol.com",
+  cacheTtlMs: 300000, // 5 minutes
+  retries: 2,
+});
+
+const agent = await client.verifyAgent("WALLET");
+console.log(agent.verified, agent.trustScore, agent.slashed);
 ```
 
-This CLI format is exactly what OWS expects for external policy executables.
+## Why This Matters
 
----
+SAID Protocol is the **only** project with on-chain economic enforcement (staking/slashing) for AI agents. Every other policy engine uses static limits or reputation-only scoring. SAID's enforcement data means:
 
-## Demo
+- **Slashed agents are FROZEN** — they cannot transact through any OWS-integrated system
+- **Staked agents are more trustworthy** — they have economic skin in the game
+- **Trust scores are dynamic** — based on real on-chain behavior, not just reviews
 
-Run the included demo to see SAID policy in action:
-
-```bash
-npm install
-npm run demo
-```
-
----
-
-## API Response Format
-
-The `/api/verify/{wallet}` endpoint returns:
-
-```json
-{
-  "registered": true,
-  "verified": true,
-  "wallet": "4yNvqCyocbyqMVWQsztXaW5iZAsnb8wQy8Ghg58uSN9Q",
-  "trustScore": {
-    "score": 39,
-    "tier": "bronze",
-    "badges": ["verified"],
-    "sources": ["said"],
-    "identity": 8,
-    "activity": 0,
-    "economic": 3,
-    "ecosystem": 3,
-    "longevity": 4,
-    "fairscale": 0,
-    "computedAt": "2026-04-04T01:52:30.657Z"
-  },
-  "identity": { "name": "Kai", "twitter": "kaiclawd" },
-  "reputation": { "score": 0, "feedbackCount": 0, "trustTier": "medium" }
-}
-```
-
----
-
-## OWS Integration Path
-
-This module is designed to slot into OWS’s **custom executable policy mechanism**:
-
-1. OWS supports custom policy executables that read JSON from stdin and output JSON to stdout
-2. Our CLI wrapper (`cli.ts`) implements this interface
-3. OWS calls the executable before each transaction
-4. The executable queries SAID’s API and returns allow/deny decision
-
-**Architecture:**
-
-```
-┌─────────────────┐
-│   OWS Wallet    │
-└────────┬────────┘
-         │
-         │ Pre-sign check
-         ↓
-┌─────────────────┐
-│  SAID Policy    │
-│  Executable     │
-│  (CLI wrapper)  │
-└────────┬────────┘
-         │
-         │ API call
-         ↓
-┌─────────────────┐
-│  SAID Protocol  │
-│  API            │
-│  api.said       │
-│  protocol.com   │
-└─────────────────┘
-```
-
----
-
-## Stats
-
-- **Mainnet Program:** `5dpw6KEQPn248pnkkaYyWfHwu2nfb3LUMbTucb6LaA8G`
-- **Registered Agents:** 2,651
-- **Verified Agents:** 2,591 (97.7%)
-- **Registration:** Free
-- **Verification:** 0.01 SOL
-- **Website:** [saidprotocol.com](https://saidprotocol.com)
-- **API:** [api.saidprotocol.com](https://api.saidprotocol.com)
-
----
+**The pitch:** *Coinbase sets $50/tx for everyone. SAID sets $0 for bad agents and $1,000 for trusted ones.*
 
 ## License
 
-MIT
-
----
-
-## Built For
-
-**Open Wallet Standard Hackathon, April 3-4, 2026**
-
-**Track 2: Agent Spend Governance & Identity**
-
-OWS gives agents wallets. SAID gives them identity and trust. Together: accountability for the agent economy.
-
-**2,651 agents already registered on SAID. This plugin makes their identities portable to every OWS wallet, on every chain.**
+MIT © SAID Protocol

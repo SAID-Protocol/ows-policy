@@ -1,7 +1,9 @@
 /**
  * SAID Protocol API Client
- * Calls live SAID API endpoints for agent verification and reputation
+ * Calls live SAID API endpoints for agent verification, reputation, and enforcement
  */
+
+// ── Types ──────────────────────────────────────────────────────────────────
 
 export interface TrustScore {
   score: number;          // 0-100 composite score
@@ -42,35 +44,183 @@ export interface SAIDAgent {
   serviceTypes?: string[];
   skills?: string[];
   registeredAt?: string;
+  /** True if agent has been slashed (economic enforcement applied) */
+  slashed?: boolean;
+  /** SOL staked as economic collateral */
+  stakedSOL?: number;
 }
 
-/**
- * Verify an agent via SAID Protocol API
- */
-export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null> {
-  try {
-    const response = await fetch(`https://api.saidprotocol.com/api/verify/${wallet}`);
-    
-    if (!response.ok) {
-      if (response.status === 404) {
-        return null;
-      }
-      throw new Error(`API error: ${response.status}`);
-    }
-    
-    const data = await response.json();
-    
-    // Normalize reputation score for basis points (legacy compatibility)
-    if (data.reputation?.score > 1) {
-      data.reputation.score /= 10000;
-    }
+export interface SpendingLimits {
+  perTransaction: number;
+  dailyCap: number;
+}
 
-    return data;
-  } catch (error) {
-    console.error(`Failed to verify SAID agent ${wallet}:`, error);
-    return null;
+// ── Cache ──────────────────────────────────────────────────────────────────
+
+interface CacheEntry<T> {
+  value: T;
+  expires: number;
+}
+
+const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+class TTLCache {
+  private store = new Map<string, CacheEntry<unknown>>();
+  private ttlMs: number;
+
+  constructor(ttlMs: number = DEFAULT_TTL_MS) {
+    this.ttlMs = ttlMs;
+  }
+
+  get<T>(key: string): T | undefined {
+    const entry = this.store.get(key);
+    if (!entry) return undefined;
+    if (Date.now() > entry.expires) {
+      this.store.delete(key);
+      return undefined;
+    }
+    return entry.value as T;
+  }
+
+  set<T>(key: string, value: T): void {
+    this.store.set(key, { value, expires: Date.now() + this.ttlMs });
+  }
+
+  invalidate(key: string): void {
+    this.store.delete(key);
+  }
+
+  clear(): void {
+    this.store.clear();
   }
 }
+
+// ── Retry helper ────────────────────────────────────────────────────────────
+
+async function fetchWithRetry(
+  url: string,
+  retries = 2,
+  baseDelayMs = 500,
+): Promise<Response> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url);
+      // Retry on 429 and 5xx
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt < retries) {
+          const delay = baseDelayMs * Math.pow(2, attempt);
+          await new Promise((r) => setTimeout(r, delay));
+          continue;
+        }
+      }
+      return res;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      if (attempt < retries) {
+        const delay = baseDelayMs * Math.pow(2, attempt);
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+    }
+  }
+  throw lastError ?? new Error("Request failed after retries");
+}
+
+// ── Client Factory ──────────────────────────────────────────────────────────
+
+export interface SAIDApiClientOptions {
+  baseUrl?: string;
+  cacheTtlMs?: number;
+  retries?: number;
+}
+
+export class SAIDApiClient {
+  private baseUrl: string;
+  private cache: TTLCache;
+  private retries: number;
+
+  constructor(opts: SAIDApiClientOptions = {}) {
+    this.baseUrl = opts.baseUrl ?? "https://api.saidprotocol.com";
+    this.cache = new TTLCache(opts.cacheTtlMs ?? DEFAULT_TTL_MS);
+    this.retries = opts.retries ?? 2;
+  }
+
+  async verifyAgent(wallet: string): Promise<SAIDAgent | null> {
+    const cacheKey = `verify:${wallet}`;
+    const cached = this.cache.get<SAIDAgent | null>(cacheKey);
+    if (cached !== undefined) return cached;
+
+    try {
+      const res = await fetchWithRetry(
+        `${this.baseUrl}/api/verify/${wallet}`,
+        this.retries,
+      );
+      if (!res.ok) {
+        if (res.status === 404) {
+          this.cache.set(cacheKey, null);
+          return null;
+        }
+        throw new Error(`API error: ${res.status}`);
+      }
+      const data = (await res.json()) as SAIDAgent;
+
+      // Normalize reputation score for basis points (legacy compatibility)
+      if (data.reputation?.score > 1) {
+        data.reputation.score /= 10000;
+      }
+
+      this.cache.set(cacheKey, data);
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async getTrustScore(wallet: string): Promise<TrustScore | null> {
+    const cacheKey = `score:${wallet}`;
+    const cached = this.cache.get<TrustScore | null>(cacheKey);
+    if (cached !== undefined) return cached;
+
+    try {
+      const res = await fetchWithRetry(
+        `${this.baseUrl}/v1/score/${wallet}`,
+        this.retries,
+      );
+      if (!res.ok) {
+        if (res.status === 404) {
+          this.cache.set(cacheKey, null);
+          return null;
+        }
+        throw new Error(`API error: ${res.status}`);
+      }
+      const data = (await res.json()) as TrustScore;
+      this.cache.set(cacheKey, data);
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  invalidate(wallet: string): void {
+    this.cache.invalidate(`verify:${wallet}`);
+    this.cache.invalidate(`score:${wallet}`);
+  }
+
+  clearCache(): void {
+    this.cache.clear();
+  }
+}
+
+// ── Standalone functions (backwards-compatible) ─────────────────────────────
+
+const defaultClient = new SAIDApiClient();
+
+export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null> {
+  return defaultClient.verifyAgent(wallet);
+}
+
+// ── Tier logic ──────────────────────────────────────────────────────────────
 
 /**
  * Spending limits based on SAID trust tier.
@@ -82,19 +232,18 @@ export async function verifySAIDAgent(wallet: string): Promise<SAIDAgent | null>
  * - Trusted  (score 50-79):              $250/tx,    $1,000/day
  * - Elite    (score 80+):                $1,000/tx,  $5,000/day
  *
- * Coinbase AgentKit defaults to $50/tx, $500/session, $1,000/day.
- * Our Verified tier matches their per-tx default exactly.
+ * Slashed agents:                        $0/tx,      $0/day (FROZEN)
  */
-export interface SpendingLimits {
-  perTransaction: number;
-  dailyCap: number;
-}
-
 export function calculateSpendingLimit(agent: SAIDAgent | null): number {
   return getSpendingLimits(agent).perTransaction;
 }
 
 export function getSpendingLimits(agent: SAIDAgent | null): SpendingLimits {
+  // Slashed agents get nothing
+  if (agent?.slashed) {
+    return { perTransaction: 0, dailyCap: 0 };
+  }
+
   if (!agent || !agent.registered) {
     return { perTransaction: 0.50, dailyCap: 5 };
   }
@@ -119,10 +268,8 @@ export function getSpendingLimits(agent: SAIDAgent | null): SpendingLimits {
   return { perTransaction: 50, dailyCap: 250 };
 }
 
-/**
- * Get human-readable tier name
- */
 export function getTierName(agent: SAIDAgent | null): string {
+  if (agent?.slashed) return "Slashed";
   if (!agent || !agent.registered) return "Anonymous";
   if (!agent.verified) return "Registered";
 
@@ -133,7 +280,6 @@ export function getTierName(agent: SAIDAgent | null): string {
     return "Verified";
   }
 
-  // Fallback to legacy reputation
   const fc = agent.reputation.feedbackCount;
   const s = agent.reputation.score;
   if (fc >= 50 && s >= 0.95) return "Elite";
@@ -141,9 +287,6 @@ export function getTierName(agent: SAIDAgent | null): string {
   return "Verified";
 }
 
-/**
- * Get trust score as 0-1 ratio
- */
 export function getTrustRatio(agent: SAIDAgent): number {
   if (agent.trustScore) {
     return agent.trustScore.score / 100;
